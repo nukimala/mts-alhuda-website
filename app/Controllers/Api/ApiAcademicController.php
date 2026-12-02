@@ -1082,6 +1082,14 @@ class ApiAcademicController
         }
 
         $pdo = Database::connection();
+        if ($scope['type'] === 'teacher' && empty($scope['all_access'])) {
+            $chk = $pdo->prepare("SELECT id FROM materi WHERE id = ? AND (guru_id = ? OR created_by = ?) LIMIT 1");
+            $chk->execute([$id, $scope['teacher_id'], (int) $user['id']]);
+            if ($chk->fetchColumn() === false) {
+                ApiResponse::forbidden('Anda tidak memiliki izin mengubah materi ini.');
+                return;
+            }
+        }
         $stmt = $pdo->prepare(
             "UPDATE materi
              SET title = ?, judul = ?, description = ?, deskripsi = ?,
@@ -1267,6 +1275,14 @@ class ApiAcademicController
         }
 
         $pdo = Database::connection();
+        if ($scope['type'] === 'teacher' && empty($scope['all_access'])) {
+            $chk = $pdo->prepare("SELECT id FROM tugas WHERE id = ? AND (guru_id = ? OR created_by = ?) LIMIT 1");
+            $chk->execute([$id, $scope['teacher_id'], (int) $user['id']]);
+            if ($chk->fetchColumn() === false) {
+                ApiResponse::forbidden('Anda tidak memiliki izin mengubah tugas ini.');
+                return;
+            }
+        }
         $stmt = $pdo->prepare(
             "UPDATE tugas SET title = ?, judul = ?, description = ?, instruksi = ?, due_at = COALESCE(?, due_at), deadline = COALESCE(?, deadline), updated_at = NOW() WHERE id = ?"
         );

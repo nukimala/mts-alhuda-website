@@ -56,9 +56,9 @@ class ApiContentController
 
         // LIMIT/OFFSET disisipkan sebagai angka yang sudah divalidasi, bukan
         // di-bind. Beberapa driver menolak parameter untuk LIMIT.
-        $sql = "SELECT p.id, p.public_id, p.title, p.slug, p.excerpt, p.cover_path,
-                       p.is_featured, p.views, p.published_at,
-                       u.name AS author_name
+        // Memakai p.* agar kompatibel dengan perbedaan kolom antara skema lokal
+        // (`views`) dan skema produksi (`views_count`, `thumbnail`, dsb.).
+        $sql = "SELECT p.*, u.name AS author_name
                 FROM berita p
                 LEFT JOIN pengguna u ON u.id = p.author_id
                 WHERE {$whereSql}
@@ -70,17 +70,19 @@ class ApiContentController
 
         $posts = [];
         foreach ($stmt->fetchAll() as $row) {
+            $coverPath = $row['cover_path'] ?? ($row['thumbnail'] ?? null);
+            $views = (int) ($row['views_count'] ?? ($row['views'] ?? 0));
             $posts[] = [
                 'id'           => (int) $row['id'],
-                'public_id'    => $row['public_id'],
+                'public_id'    => $row['public_id'] ?? null,
                 'title'        => (string) $row['title'],
                 'slug'         => (string) $row['slug'],
-                'excerpt'      => $row['excerpt'],
-                'cover_url'    => ApiFormat::mediaUrl($row['cover_path']),
-                'is_featured'  => (int) $row['is_featured'] === 1,
-                'views'        => (int) $row['views'],
-                'published_at' => ApiFormat::iso($row['published_at']),
-                'author'       => $row['author_name'] !== null
+                'excerpt'      => $row['excerpt'] ?? null,
+                'cover_url'    => ApiFormat::mediaUrl($coverPath),
+                'is_featured'  => (int) ($row['is_featured'] ?? 0) === 1,
+                'views'        => $views,
+                'published_at' => ApiFormat::iso($row['published_at'] ?? null),
+                'author'       => ($row['author_name'] ?? null) !== null
                     ? ['name' => (string) $row['author_name']]
                     : null,
                 'url'          => ApiFormat::webUrl('berita/' . $row['slug']),
@@ -112,9 +114,7 @@ class ApiContentController
         $pdo = Database::connection();
 
         $stmt = $pdo->prepare(
-            "SELECT p.id, p.public_id, p.title, p.slug, p.excerpt, p.content, p.cover_path,
-                    p.is_featured, p.views, p.published_at,
-                    u.name AS author_name
+            "SELECT p.*, u.name AS author_name
              FROM berita p
              LEFT JOIN pengguna u ON u.id = p.author_id
              WHERE p.slug = ?
@@ -139,19 +139,22 @@ class ApiContentController
             // Jangan gagalkan detail berita hanya karena penghitung tampilan.
         }
 
+        $coverPath = $row['cover_path'] ?? ($row['thumbnail'] ?? null);
+        $views = (int) ($row['views_count'] ?? ($row['views'] ?? 0));
+
         ApiResponse::ok([
             'post' => [
                 'id'           => (int) $row['id'],
-                'public_id'    => $row['public_id'],
+                'public_id'    => $row['public_id'] ?? null,
                 'title'        => (string) $row['title'],
                 'slug'         => (string) $row['slug'],
-                'excerpt'      => $row['excerpt'],
-                'content'      => (string) $row['content'],
-                'cover_url'    => ApiFormat::mediaUrl($row['cover_path']),
-                'is_featured'  => (int) $row['is_featured'] === 1,
-                'views'        => (int) $row['views'] + 1,
-                'published_at' => ApiFormat::iso($row['published_at']),
-                'author'       => $row['author_name'] !== null
+                'excerpt'      => $row['excerpt'] ?? null,
+                'content'      => (string) ($row['content'] ?? ''),
+                'cover_url'    => ApiFormat::mediaUrl($coverPath),
+                'is_featured'  => (int) ($row['is_featured'] ?? 0) === 1,
+                'views'        => $views + 1,
+                'published_at' => ApiFormat::iso($row['published_at'] ?? null),
+                'author'       => ($row['author_name'] ?? null) !== null
                     ? ['name' => (string) $row['author_name']]
                     : null,
                 'url'          => ApiFormat::webUrl('berita/' . $row['slug']),

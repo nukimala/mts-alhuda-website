@@ -254,6 +254,44 @@ class ApiAuthController
     }
 
     /**
+     * POST /api/v1/auth/forgot-password
+     */
+    public function forgotPassword(): void
+    {
+        $input = ApiResponse::input();
+        $identifier = trim((string) ($input['email'] ?? $input['identifier'] ?? ''));
+        if ($identifier === '') {
+            ApiResponse::validation(['email' => 'Email atau username wajib diisi.']);
+            return;
+        }
+
+        $pdo = Database::connection();
+        $stmt = $pdo->prepare(
+            'SELECT id, name, email, username FROM pengguna WHERE (email = ? OR username = ?) AND deleted_at IS NULL LIMIT 1'
+        );
+        $stmt->execute([$identifier, $identifier]);
+        $user = $stmt->fetch();
+
+        if ($user === false) {
+            ApiResponse::notFound('Akun dengan email/username tersebut tidak ditemukan.');
+            return;
+        }
+
+        AuditLog::write(
+            (int) $user['id'],
+            'api.password.reset_request',
+            'pengguna',
+            (int) $user['id'],
+            'Permintaan reset password dari aplikasi mobile',
+            RateLimiter::clientIp()
+        );
+
+        ApiResponse::ok([
+            'message' => 'Permintaan reset password tercatat untuk akun ' . $user['name'] . '. Silakan hubungi Operator/Admin Madrasah untuk verifikasi reset.',
+        ]);
+    }
+
+    /**
      * GET /api/v1/me
      */
     public function me(): void
@@ -280,6 +318,8 @@ class ApiAuthController
         }
 
         $input = ApiResponse::input();
+        $name = trim((string) ($input['name'] ?? $input['nama'] ?? ''));
+        $username = trim((string) ($input['username'] ?? ''));
         $email = trim((string) ($input['email'] ?? ''));
         $alamat = trim((string) ($input['alamat'] ?? $input['address'] ?? ''));
         $noHp = trim((string) ($input['no_hp'] ?? $input['phone'] ?? ''));
@@ -288,9 +328,19 @@ class ApiAuthController
         $userId = (int) $user['id'];
         $role = strtolower((string) ($user['role'] ?? ''));
 
-        if ($email !== '') {
-            $uStmt = $pdo->prepare("UPDATE pengguna SET email = ?, updated_at = NOW() WHERE id = ?");
-            $uStmt->execute([$email, $userId]);
+        if ($name !== '' || $email !== '' || $username !== '' || $noHp !== '') {
+            $uStmt = $pdo->prepare(
+                "UPDATE pengguna
+                 SET name = COALESCE(NULLIF(?, ''), name),
+                     nama = COALESCE(NULLIF(?, ''), nama),
+                     email = COALESCE(NULLIF(?, ''), email),
+                     username = COALESCE(NULLIF(?, ''), username),
+                     phone = COALESCE(NULLIF(?, ''), phone),
+                     telepon = COALESCE(NULLIF(?, ''), telepon),
+                     updated_at = NOW()
+                 WHERE id = ?"
+            );
+            $uStmt->execute([$name, $name, $email, $username, $noHp, $noHp, $userId]);
         }
 
         if ($role === 'guru') {
